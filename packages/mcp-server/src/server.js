@@ -7,7 +7,7 @@ import {
   mapLinkMLToOCABundle,
   transformToPackage
 } from "@oca-composer/oca-core";
-import { readConfig } from "./lib/config.js";
+import { DEFAULT_VALIDATION_TIMEOUT_MS, readConfig } from "./lib/config.js";
 import { DEFAULT_MAX_ENTRY_CODES, inferSchemaFromDataset } from "./lib/inference.js";
 import {
   InputError,
@@ -22,7 +22,7 @@ import { findLanguage } from "./lib/languages.js";
 import { summarizePackage } from "./lib/schemaSummary.js";
 import { checkSchemaSpec, schemaSpecSchema } from "./lib/schemaSpec.js";
 import { buildPackageFromSpec, diffReadBack, previewDsl } from "./lib/specPackage.js";
-import { validateDataset } from "./lib/validation.js";
+import { validateDatasetWithTimeout } from "./lib/validation.js";
 import {
   FORMAT_RULE_TYPES,
   listFormatRules,
@@ -119,6 +119,10 @@ export function createServer({ config = readConfig(), fetch } = {}) {
     timeoutMs: config.bundleTimeoutMs,
     ...(fetch ? { fetch } : {})
   };
+  const files = { allowedDirs: config.allowedDirs ?? null };
+  const validationTimeoutMs = config.validationTimeoutMs ?? DEFAULT_VALIDATION_TIMEOUT_MS;
+  const output = (args) =>
+    prepareOutputPath(args.output_path, { overwrite: args.overwrite, ...files });
 
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
@@ -146,7 +150,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
       inputSchema: packageInput,
       annotations: READ_ONLY
     },
-    withErrors(async (args) => asJsonResult(summarizePackage(await loadOcaPackage(args))))
+    withErrors(async (args) => asJsonResult(summarizePackage(await loadOcaPackage(args, files))))
   );
 
   server.registerTool(
@@ -183,18 +187,23 @@ export function createServer({ config = readConfig(), fetch } = {}) {
       annotations: READ_ONLY
     },
     withErrors(async (args) => {
-      const pkg = await loadOcaPackage(args);
-      const dataset = await loadDataset(args);
+      const pkg = await loadOcaPackage(args, files);
+      const dataset = await loadDataset(args, files);
       if (dataset.headers.length === 0) {
         throw new InputError(`No header row found in ${dataset.source}.`);
       }
-      const report = await validateDataset(pkg, dataset, {
-        columnMapping: args.column_mapping,
-        attribute: args.attribute,
-        includeWarnings: args.include_warnings,
-        offset: args.offset,
-        limit: args.limit
-      });
+      const report = await validateDatasetWithTimeout(
+        pkg,
+        dataset,
+        {
+          columnMapping: args.column_mapping,
+          attribute: args.attribute,
+          includeWarnings: args.include_warnings,
+          offset: args.offset,
+          limit: args.limit
+        },
+        { timeoutMs: validationTimeoutMs }
+      );
       return asJsonResult(report);
     })
   );
@@ -268,7 +277,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
     },
     withErrors(async (args) => {
-      const linkml = await loadLinkMLSchema(args);
+      const linkml = await loadLinkMLSchema(args, files);
       const missingEnums = findMissingLinkMLEnums(linkml);
       const pkg = transformToPackage(mapLinkMLToOCABundle(linkml));
       const result = {
@@ -283,9 +292,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
         return asJsonResult({ ...result, package: pkg });
       }
 
-      const outputPath = await prepareOutputPath(args.output_path, {
-        overwrite: args.overwrite
-      });
+      const outputPath = await output(args);
       await writeJsonFile(outputPath, pkg);
       return asJsonResult({ ...result, written_to: outputPath });
     })
@@ -345,9 +352,9 @@ export function createServer({ config = readConfig(), fetch } = {}) {
       if (duplicate) throw new InputError(`Language "${duplicate.code}" is listed twice.`);
 
       const outputPath = args.output_path
-        ? await prepareOutputPath(args.output_path, { overwrite: args.overwrite })
+        ? await output(args)
         : null;
-      const dataset = await loadDataset(args);
+      const dataset = await loadDataset(args, files);
       if (dataset.headers.length === 0) {
         throw new InputError(`No header row found in ${dataset.source}.`);
       }
@@ -380,7 +387,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
       annotations: READ_ONLY
     },
     withErrors(async (args) => {
-      const spec = await loadSchemaSpec(args);
+      const spec = await loadSchemaSpec(args, files);
       const { errors, warnings } = checkSchemaSpec(spec);
       return asJsonResult({
         valid: errors.length === 0,
@@ -412,7 +419,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
     },
     withErrors(async (args) => {
-      const spec = await loadSchemaSpec(args);
+      const spec = await loadSchemaSpec(args, files);
       const { errors, warnings } = checkSchemaSpec(spec);
       if (errors.length > 0) {
         throw new InputError(
@@ -421,7 +428,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
         );
       }
       const outputPath = args.output_path
-        ? await prepareOutputPath(args.output_path, { overwrite: args.overwrite })
+        ? await output(args)
         : null;
 
       const { ocaPackage, said } = await buildPackageFromSpec(spec, { bundleService });

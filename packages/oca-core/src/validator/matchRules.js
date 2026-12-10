@@ -35,14 +35,20 @@ function parseRegexPattern(patternString) {
   return { pattern: "", flags: "" };
 }
 
-export function matchRegex(pattern, dataStr) {
+/** The RegExp matchRegex tests a format rule with; null for an empty rule, which matches anything. */
+export function compileRegex(pattern) {
   if (!pattern) {
-    return true;
+    return null;
   }
 
   const parsedRegex = parseRegexPattern(pattern);
 
-  return new RegExp(parsedRegex.pattern, parsedRegex.flags).test(dataStr);
+  return new RegExp(parsedRegex.pattern, parsedRegex.flags);
+}
+
+export function matchRegex(pattern, dataStr) {
+  const regex = compileRegex(pattern);
+  return regex ? regex.test(dataStr) : true;
 }
 
 export function matchDatetime(pattern, dataStr) {
