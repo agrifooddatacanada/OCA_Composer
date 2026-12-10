@@ -18,12 +18,15 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ matrix.node-version }}
           cache: npm
 
       - name: Install dependencies
@@ -33,3 +36,8 @@ jobs:
       # (in-memory and over stdio).
       - name: Test MCP server
         run: npm test --workspace @oca-composer/mcp-server
+
+      # Packs the server like `npm publish`, installs it in an empty project, fails on high or
+      # critical vulnerabilities in what customers would install, and runs the installed command.
+      - name: Check the published package
+        run: npm run check:package --workspace @oca-composer/mcp-server

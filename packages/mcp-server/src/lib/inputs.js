@@ -2,7 +2,6 @@ import { access, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import Papa from "papaparse";
-import * as XLSX from "xlsx";
 import yaml from "js-yaml";
 import {
   acceptOcaPackageOrNull,
@@ -193,50 +192,8 @@ function parseDelimitedText(text, delimiter) {
   return { headers: result.meta.fields ?? [], rows: result.data };
 }
 
-// Matches the Composer's Excel handling: cells are read as formatted text, and trailing empty
-// rows and columns are ignored.
-function parseWorksheet(worksheet) {
-  if (!worksheet?.["!ref"]) {
-    return { headers: [], rows: [] };
-  }
-  const range = XLSX.utils.decode_range(worksheet["!ref"]);
-  let lastRow = range.s.r;
-  let lastCol = range.s.c;
-  for (let row = range.s.r; row <= range.e.r; row++) {
-    for (let col = range.s.c; col <= range.e.c; col++) {
-      const cell = worksheet[XLSX.utils.encode_cell({ r: row, c: col })];
-      if (cell && cell.v !== undefined && cell.v !== "") {
-        if (row > lastRow) lastRow = row;
-        if (col > lastCol) lastCol = col;
-      }
-    }
-  }
-
-  const matrix = XLSX.utils.sheet_to_json(worksheet, {
-    raw: false,
-    header: 1,
-    defval: "",
-    range: { s: range.s, e: { r: lastRow, c: lastCol } }
-  });
-  const headers = (matrix[0] ?? []).map((h, i) =>
-    h !== "" ? String(h) : `header_empty_placeholder_${i}`
-  );
-  const rows = matrix.slice(1).map((cells) => {
-    const row = {};
-    headers.forEach((header, i) => {
-      row[header] = cells[i] ?? "";
-    });
-    return row;
-  });
-  return { headers, rows };
-}
-
-/**
- * Reads a dataset from a CSV/TSV/Excel file or inline CSV text.
- * Excel workbooks use `sheet` when given, otherwise "Schema Conformant Data", otherwise the
- * first sheet.
- */
-export async function loadDataset({ dataset_path, dataset_csv, sheet }) {
+/** Reads a dataset from a CSV or TSV file or inline CSV text. */
+export async function loadDataset({ dataset_path, dataset_csv }) {
   if (!requireExactlyOne({ dataset_path, dataset_csv }, "dataset_path", "dataset_csv")) {
     return { source: "inline CSV", ...parseDelimitedText(dataset_csv, "") };
   }
@@ -251,26 +208,11 @@ export async function loadDataset({ dataset_path, dataset_csv, sheet }) {
   }
 
   if (ext === ".xlsx" || ext === ".xls") {
-    const workbook = XLSX.read(bytes, { type: "buffer" });
-    let sheetName = sheet;
-    if (sheetName && !workbook.SheetNames.includes(sheetName)) {
-      throw new InputError(
-        `Sheet "${sheetName}" not found. Available sheets: ${workbook.SheetNames.join(", ")}`
-      );
-    }
-    if (!sheetName) {
-      sheetName = workbook.SheetNames.includes("Schema Conformant Data")
-        ? "Schema Conformant Data"
-        : workbook.SheetNames[0];
-    }
-    return {
-      source: `${resolved} (sheet "${sheetName}")`,
-      sheetNames: workbook.SheetNames,
-      ...parseWorksheet(workbook.Sheets[sheetName])
-    };
+    throw new InputError(
+      "Excel files are not supported yet. Save the sheet as CSV (File > Save As > CSV UTF-8) " +
+        "and pass that file instead."
+    );
   }
 
-  throw new InputError(
-    `Unsupported dataset type "${ext || "(none)"}". Use .csv, .tsv, .xlsx or .xls.`
-  );
+  throw new InputError(`Unsupported dataset type "${ext || "(none)"}". Use .csv or .tsv.`);
 }

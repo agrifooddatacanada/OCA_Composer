@@ -139,17 +139,16 @@ AB123,2500,CTRL,2024-01-15,Al,a;b,ok
 **Expect:** the assistant notices that "Bird ID" corresponds to `bird_id` and reruns with
 `column_mapping` (and ignores `notes`, or maps it to null). The final result passes.
 
-### 3.5 Excel
+### 3.5 Excel is refused clearly
 
-Save `trial_data.csv` as an Excel workbook with two sheets, "Notes" and "Schema Conformant Data"
-(the data on the second). Then:
+Save `trial_data.csv` as an Excel workbook. Then:
 
 ```
 Validate /path/to/trial.xlsx against trial_package.json.
 ```
 
-**Expect:** it uses the "Schema Conformant Data" sheet and reports the same 8 errors. Asking for
-a sheet that doesn't exist lists the available sheets.
+**Expect:** an error saying Excel files aren't supported yet and to save the sheet as CSV. The
+assistant should pass that on rather than try to convert the file some other way without asking.
 
 ---
 
