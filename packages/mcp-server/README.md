@@ -32,7 +32,7 @@ Open Settings > Developer > Edit Config and add:
   "mcpServers": {
     "oca-composer": {
       "command": "npx",
-      "args": ["-y", "@oca-composer/mcp-server"]
+      "args": ["-y", "@agrifooddatacanada/oca-composer-mcp"]
     }
   }
 }
@@ -44,7 +44,7 @@ Node with nvm or a similar tool, replace `npx` with its full path (run `which np
 ### Claude Code
 
 ```
-claude mcp add oca-composer -- npx -y @oca-composer/mcp-server
+claude mcp add oca-composer -- npx -y @agrifooddatacanada/oca-composer-mcp
 ```
 
 ### Cursor
@@ -56,7 +56,7 @@ Add to `.cursor/mcp.json` in your project, or `~/.cursor/mcp.json` for all proje
   "mcpServers": {
     "oca-composer": {
       "command": "npx",
-      "args": ["-y", "@oca-composer/mcp-server"]
+      "args": ["-y", "@agrifooddatacanada/oca-composer-mcp"]
     }
   }
 }
@@ -95,7 +95,7 @@ through `..` or symbolic links. For example, in Claude Desktop:
   "mcpServers": {
     "oca-composer": {
       "command": "npx",
-      "args": ["-y", "@oca-composer/mcp-server"],
+      "args": ["-y", "@agrifooddatacanada/oca-composer-mcp"],
       "env": { "OCA_ALLOWED_DIRS": "/Users/me/data:/Users/me/schemas" }
     }
   }
@@ -151,7 +151,7 @@ This package lives in the OCA Composer repository and bundles its shared logic
 
 ```
 npm install                                       # at the repository root
-npm test --workspace @oca-composer/mcp-server     # builds, then runs the tests
+npm test --workspace @agrifooddatacanada/oca-composer-mcp     # builds, then runs the tests
 ```
 
 Tests replay recorded bundle-service responses from `test/fixtures/recordings`. After changing
