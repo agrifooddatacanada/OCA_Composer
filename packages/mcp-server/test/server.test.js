@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Papa from "papaparse";
-import * as XLSX from "xlsx";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -205,38 +204,24 @@ describe("validate_dataset", () => {
     ]);
   });
 
-  test("reads Excel workbooks, preferring the Schema Conformant Data sheet", async () => {
-    const rows = Papa.parse(await readFile(TRIAL_DATA, "utf8"), {
-      skipEmptyLines: true
-    }).data;
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet([["ignored"]]),
-      "Notes"
-    );
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet(rows),
-      "Schema Conformant Data"
-    );
-    const xlsxPath = path.join(tmp, "trial.xlsx");
-    await writeFile(xlsxPath, XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
-
+  test("reads TSV files and asks for Excel files to be saved as CSV", async () => {
+    const tsvPath = path.join(tmp, "trial.tsv");
+    const rows = Papa.parse(await readFile(TRIAL_DATA, "utf8"), { skipEmptyLines: true }).data;
+    await writeFile(tsvPath, Papa.unparse(rows, { delimiter: "\t" }));
     const report = await call("validate_dataset", {
       package_path: TRIAL_PACKAGE,
-      dataset_path: xlsxPath
+      dataset_path: tsvPath
     });
-    assert.match(report.dataset, /Schema Conformant Data/);
     assert.equal(report.rows_checked, 4);
     assert.equal(report.error_count, 8);
 
-    const missingSheet = await call("validate_dataset", {
+    const xlsxPath = path.join(tmp, "trial.xlsx");
+    await writeFile(xlsxPath, "not really a workbook");
+    const excel = await call("validate_dataset", {
       package_path: TRIAL_PACKAGE,
-      dataset_path: xlsxPath,
-      sheet: "Nope"
+      dataset_path: xlsxPath
     });
-    assert.match(missingSheet.error, /Available sheets: Notes, Schema Conformant Data/);
+    assert.match(excel.error, /Excel files are not supported yet\. Save the sheet as CSV/);
   });
 
   test("returns readable errors for bad input", async () => {

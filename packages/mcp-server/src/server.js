@@ -84,15 +84,13 @@ const datasetInput = {
   dataset_path: z
     .string()
     .optional()
-    .describe("Absolute path to a .csv, .tsv, .xlsx or .xls file."),
+    .describe(
+      "Absolute path to a .csv or .tsv file. Excel files must be saved as CSV first."
+    ),
   dataset_csv: z
     .string()
     .optional()
-    .describe("Comma-separated data as text, with a header row. Use instead of dataset_path."),
-  sheet: z.string().optional().describe(
-    // eslint-disable-next-line quotes -- Prettier formats strings containing double quotes as single-quoted
-    'Excel sheet name. Defaults to the "Schema Conformant Data" sheet if present, else the first sheet.'
-  )
+    .describe("Comma-separated data as text, with a header row. Use instead of dataset_path.")
 };
 
 const specInput = {
@@ -131,6 +129,8 @@ export function createServer({ config = readConfig(), fetch } = {}) {
         "To create a schema, write a schema spec (oca://reference/schema-spec), or draft one " +
         "from a dataset with infer_schema_from_dataset, check it with " +
         "validate_schema_spec until it has no errors, then call build_oca_package. " +
+        "build_oca_package publishes the schema (never any data) to the OCA bundle service, " +
+        "where anyone with its SAID can retrieve it: ask the user before calling it. " +
         "File arguments must be absolute paths on the user's machine."
     }
   );
@@ -154,7 +154,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
     {
       title: "Validate a dataset against an OCA schema",
       description:
-        "Validate a CSV, TSV or Excel dataset against an OCA package with the same validator " +
+        "Validate a CSV or TSV dataset against an OCA package with the same validator " +
         "OCA Composer uses (format, entry codes, required entries, character encoding, ranges, " +
         "array delimiters). Returns counts by error type and attribute plus a page of " +
         "individual issues; page through more with offset. Rows are numbered from 1, " +
@@ -296,7 +296,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
     {
       title: "Draft a schema spec from a dataset",
       description:
-        "Draft a schema spec from a CSV, TSV or Excel dataset, without any model and without " +
+        "Draft a schema spec from a CSV or TSV dataset, without any model and without " +
         "sending data anywhere. Suggests each column's type, a format rule only when every " +
         "value already passes it, entry codes for columns with a few repeated values, and " +
         "required and sensitive flags, with the evidence for each column. Labels are the " +
@@ -526,7 +526,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
         package_path: z.string().describe("Absolute path to the OCA package JSON"),
         dataset_path: z
           .string()
-          .describe("Absolute path to the CSV, TSV or Excel dataset")
+          .describe("Absolute path to the CSV or TSV dataset")
       }
     },
     ({ package_path, dataset_path }) => ({
@@ -561,7 +561,7 @@ export function createServer({ config = readConfig(), fetch } = {}) {
       argsSchema: {
         dataset_path: z
           .string()
-          .describe("Absolute path to the CSV, TSV or Excel dataset"),
+          .describe("Absolute path to the CSV or TSV dataset"),
         output_path: z
           .string()
           .optional()
