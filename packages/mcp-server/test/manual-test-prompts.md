@@ -54,6 +54,24 @@ restart. Then try `"OCA_BUNDLE_TIMEOUT_MS": "0"`.
 **Expect:** the server fails to start and its log explains which setting is wrong. Remove the
 setting afterwards.
 
+### 1.3 Allowed folders
+
+In the client's MCP config, add
+`"env": { "OCA_ALLOWED_DIRS": "/Users/aasjadd/Documents/development/OCA_Composer/packages/mcp-server/test/fixtures" }`
+and restart. Then:
+
+```
+1. Summarize /Users/aasjadd/Documents/development/OCA_Composer/packages/mcp-server/test/fixtures/trial_package.json
+2. Summarize /Users/aasjadd/Documents/development/OCA_Composer/packages/oca-core/tests/fixtures/Package_example.json
+3. Infer a schema from /Users/aasjadd/Documents/development/OCA_Composer/packages/mcp-server/test/fixtures/pollinator_survey.csv
+   and save the draft to /tmp/draft.json
+```
+
+**Expect:** step 1 works. Step 2 (a file outside the folder) and the save to `/tmp` in step 3
+are refused with a message naming the allowed folder. The assistant explains this rather than
+trying other paths. Remove the setting afterwards, or keep it and save outputs inside the
+fixtures folder.
+
 ---
 
 ## 2. Inspecting packages (`inspect_oca_package`)

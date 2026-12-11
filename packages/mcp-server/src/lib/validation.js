@@ -1,3 +1,4 @@
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { OCABundle, errorCode, getPackageBundle } from "@oca-composer/oca-core";
 import { InputError } from "./inputs.js";
 import { parseSchemaState } from "./schemaSummary.js";
@@ -6,6 +7,7 @@ const ERROR_TYPE_NAMES = Object.fromEntries(
   Object.entries(errorCode).map(([name, code]) => [code, name])
 );
 const WITHHELD = "[withheld: sensitive attribute]";
+const WORKER_TASK = "oca-composer:validate-dataset";
 
 /**
  * Turns parsed rows into the column-oriented input the validator expects, applying the
@@ -143,4 +145,59 @@ export async function validateDataset(pkg, dataset, options = {}) {
       items: page
     }
   };
+}
+
+/**
+ * Runs validateDataset in a worker thread and stops it after timeoutMs. Format rules are
+ * regular expressions from the package, and a badly written one can take practically forever
+ * on some values; a regular expression can't be interrupted on the thread that runs it.
+ *
+ * The worker loads the bundle this code is in (import.meta.url), so the published package
+ * stays a single file. Entry points must not start the server when !isMainThread.
+ */
+export function validateDatasetWithTimeout(pkg, dataset, options, { timeoutMs }) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), {
+      workerData: { task: WORKER_TASK, pkg, dataset, options }
+    });
+    let settled = false;
+    let timer;
+    const finish = (settle, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      worker.terminate();
+      settle(value);
+    };
+    timer = setTimeout(() => {
+      finish(
+        reject,
+        new InputError(
+          `Validation took longer than ${timeoutMs / 1000} seconds and was stopped. ` +
+            "A format rule in the schema may be too slow for some values (for example a " +
+            "regular expression with nested repetition such as (a+)+), or the dataset is too " +
+            "large. Validate a smaller sample, or ask the user to raise OCA_VALIDATION_TIMEOUT_MS."
+        )
+      );
+    }, timeoutMs);
+
+    worker.once("message", ({ report, error }) => {
+      if (report) finish(resolve, report);
+      else finish(reject, error.input ? new InputError(error.message) : new Error(error.message));
+    });
+    worker.once("error", (err) => finish(reject, err));
+    worker.once("exit", (code) =>
+      finish(reject, new Error(`The validation worker stopped unexpectedly (exit code ${code}).`))
+    );
+  });
+}
+
+if (!isMainThread && workerData?.task === WORKER_TASK) {
+  validateDataset(workerData.pkg, workerData.dataset, workerData.options).then(
+    (report) => parentPort.postMessage({ report }),
+    (err) =>
+      parentPort.postMessage({
+        error: { message: err.message, input: err instanceof InputError }
+      })
+  );
 }

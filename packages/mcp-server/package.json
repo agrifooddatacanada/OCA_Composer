@@ -1,5 +1,5 @@
 {
-  "name": "@oca-composer/mcp-server",
+  "name": "@agrifooddatacanada/oca-composer-mcp",
   "version": "0.1.0",
   "description": "MCP server that lets AI assistants create OCA schemas and validate datasets using OCA Composer's logic",
   "license": "EUPL-1.2",

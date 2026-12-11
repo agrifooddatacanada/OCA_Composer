@@ -1,4 +1,4 @@
-import { access, readFile, stat, writeFile } from "node:fs/promises";
+import { access, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import Papa from "papaparse";
@@ -11,6 +11,8 @@ import {
 import { schemaSpecSchema } from "./schemaSpec.js";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_DATASET_ROWS = 500000;
+export const MAX_DATASET_COLUMNS = 2000;
 
 /** An error caused by the caller's input; its message is returned to the assistant as-is. */
 export class InputError extends Error {}
@@ -24,15 +26,40 @@ export function resolveUserPath(filePath) {
       `"${filePath}" is not an absolute path. Pass the full path to the file.`
     );
   }
-  return expanded;
+  return path.resolve(expanded);
 }
 
-async function readUserFile(filePath) {
-  const resolved = resolveUserPath(filePath);
+const isInside = (target, dir) =>
+  target === dir || target.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+
+/**
+ * Fails unless the real path (with ".." and symbolic links resolved) is inside one of the
+ * allowed folders. Returns the real path, which is what should be read or written.
+ */
+function checkAllowed(realPath, allowedDirs) {
+  if (allowedDirs && !allowedDirs.some((dir) => isInside(realPath, dir))) {
+    throw new InputError(
+      `${realPath} is outside the folders this server may use (${allowedDirs.join(", ")}). ` +
+        "Use a file in one of those folders, or ask the user to add its folder to " +
+        "OCA_ALLOWED_DIRS in the server's settings."
+    );
+  }
+  return realPath;
+}
+
+/**
+ * @param {string} filePath
+ * @param {Object} [files]
+ * @param {string[]|null} [files.allowedDirs] - Real paths of the folders files may be read from
+ */
+async function readUserFile(filePath, { allowedDirs = null } = {}) {
+  let resolved = resolveUserPath(filePath);
   let info;
   try {
+    if (allowedDirs) resolved = checkAllowed(await realpath(resolved), allowedDirs);
     info = await stat(resolved);
-  } catch {
+  } catch (err) {
+    if (err instanceof InputError) throw err;
     throw new InputError(`File not found: ${resolved}`);
   }
   if (!info.isFile()) {
@@ -59,11 +86,11 @@ function requireExactlyOne(args, pathKey, inlineKey) {
  * Loads an OCA package from a JSON file path or inline JSON text.
  * Legacy top-level { bundle, dependencies } packages are coerced to the canonical shape.
  */
-export async function loadOcaPackage({ package_path, package_json }) {
+export async function loadOcaPackage({ package_path, package_json }, files = {}) {
   let text;
   let source;
   if (requireExactlyOne({ package_path, package_json }, "package_path", "package_json")) {
-    const { resolved, bytes } = await readUserFile(package_path);
+    const { resolved, bytes } = await readUserFile(package_path, files);
     text = decodeBytesToString(new Uint8Array(bytes));
     source = resolved;
   } else {
@@ -98,14 +125,14 @@ export const formatIssuePath = (issuePath) =>
  * Returns the schema spec passed inline (already checked against schemaSpecSchema by the
  * tool's input schema) or read from a JSON file.
  */
-export async function loadSchemaSpec({ spec, spec_path }) {
+export async function loadSchemaSpec({ spec, spec_path }, files = {}) {
   const hasPath = typeof spec_path === "string" && spec_path !== "";
   if (hasPath === (spec !== undefined)) {
     throw new InputError("Provide exactly one of \"spec\" or \"spec_path\".");
   }
   if (!hasPath) return spec;
 
-  const { resolved, bytes } = await readUserFile(spec_path);
+  const { resolved, bytes } = await readUserFile(spec_path, files);
   let parsed;
   try {
     parsed = JSON.parse(decodeBytesToString(new Uint8Array(bytes)));
@@ -124,9 +151,27 @@ export async function loadSchemaSpec({ spec, spec_path }) {
   return result.data;
 }
 
-/** Resolves an output path and fails if the file exists, unless overwrite is set. */
-export async function prepareOutputPath(outputPath, { overwrite = false } = {}) {
-  const resolved = resolveUserPath(outputPath);
+/**
+ * Resolves an output path and fails if the file exists, unless overwrite is set, or if it is
+ * outside the allowed folders.
+ */
+export async function prepareOutputPath(outputPath, { overwrite = false, allowedDirs = null } = {}) {
+  let resolved = resolveUserPath(outputPath);
+  if (allowedDirs) {
+    let real;
+    try {
+      real = await realpath(resolved);
+    } catch {
+      let folder;
+      try {
+        folder = await realpath(path.dirname(resolved));
+      } catch {
+        throw new InputError(`The folder ${path.dirname(resolved)} does not exist.`);
+      }
+      real = path.join(folder, path.basename(resolved));
+    }
+    resolved = checkAllowed(real, allowedDirs);
+  }
   if (!overwrite) {
     const exists = await access(resolved).then(
       () => true,
@@ -150,11 +195,11 @@ export async function writeJsonFile(resolvedPath, data) {
 }
 
 /** Loads a LinkML schema (YAML or JSON) from a file path or inline text. */
-export async function loadLinkMLSchema({ linkml_path, linkml_text }) {
+export async function loadLinkMLSchema({ linkml_path, linkml_text }, files = {}) {
   let text;
   let source;
   if (requireExactlyOne({ linkml_path, linkml_text }, "linkml_path", "linkml_text")) {
-    const { resolved, bytes } = await readUserFile(linkml_path);
+    const { resolved, bytes } = await readUserFile(linkml_path, files);
     text = decodeBytesToString(new Uint8Array(bytes));
     source = resolved;
   } else {
@@ -192,19 +237,36 @@ function parseDelimitedText(text, delimiter) {
   return { headers: result.meta.fields ?? [], rows: result.data };
 }
 
+function checkDatasetSize(dataset) {
+  const { source, headers, rows } = dataset;
+  if (rows.length > MAX_DATASET_ROWS || headers.length > MAX_DATASET_COLUMNS) {
+    throw new InputError(
+      `${source} has ${rows.length.toLocaleString("en")} rows and ${headers.length.toLocaleString("en")} ` +
+        `columns; the limits are ${MAX_DATASET_ROWS.toLocaleString("en")} rows and ` +
+        `${MAX_DATASET_COLUMNS.toLocaleString("en")} columns. Split the file, or use a sample.`
+    );
+  }
+  return dataset;
+}
+
 /** Reads a dataset from a CSV or TSV file or inline CSV text. */
-export async function loadDataset({ dataset_path, dataset_csv }) {
+export async function loadDataset({ dataset_path, dataset_csv }, files = {}) {
   if (!requireExactlyOne({ dataset_path, dataset_csv }, "dataset_path", "dataset_csv")) {
-    return { source: "inline CSV", ...parseDelimitedText(dataset_csv, "") };
+    if (Buffer.byteLength(dataset_csv) > MAX_FILE_BYTES) {
+      throw new InputError(
+        `The CSV text is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB. Pass a file path instead, or use a sample.`
+      );
+    }
+    return checkDatasetSize({ source: "inline CSV", ...parseDelimitedText(dataset_csv, "") });
   }
 
-  const { resolved, bytes } = await readUserFile(dataset_path);
+  const { resolved, bytes } = await readUserFile(dataset_path, files);
   const ext = path.extname(resolved).toLowerCase();
 
   if (ext === ".csv" || ext === ".tsv" || ext === ".txt") {
     const text = decodeBytesToString(new Uint8Array(bytes));
     const delimiter = ext === ".tsv" ? "\t" : ext === ".csv" ? "," : "";
-    return { source: resolved, ...parseDelimitedText(text, delimiter) };
+    return checkDatasetSize({ source: resolved, ...parseDelimitedText(text, delimiter) });
   }
 
   if (ext === ".xlsx" || ext === ".xls") {

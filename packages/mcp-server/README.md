@@ -32,7 +32,7 @@ Open Settings > Developer > Edit Config and add:
   "mcpServers": {
     "oca-composer": {
       "command": "npx",
-      "args": ["-y", "@oca-composer/mcp-server"]
+      "args": ["-y", "@agrifooddatacanada/oca-composer-mcp"]
     }
   }
 }
@@ -44,7 +44,7 @@ Node with nvm or a similar tool, replace `npx` with its full path (run `which np
 ### Claude Code
 
 ```
-claude mcp add oca-composer -- npx -y @oca-composer/mcp-server
+claude mcp add oca-composer -- npx -y @agrifooddatacanada/oca-composer-mcp
 ```
 
 ### Cursor
@@ -56,7 +56,7 @@ Add to `.cursor/mcp.json` in your project, or `~/.cursor/mcp.json` for all proje
   "mcpServers": {
     "oca-composer": {
       "command": "npx",
-      "args": ["-y", "@oca-composer/mcp-server"]
+      "args": ["-y", "@agrifooddatacanada/oca-composer-mcp"]
     }
   }
 }
@@ -83,8 +83,26 @@ Give files as full paths. Files attached to the chat can't be read by the server
 
 The server reads files at the paths the assistant passes to it, and writes JSON files (built
 packages, drafts, converted schemas) only where you ask. It never overwrites a file unless the
-assistant explicitly asks it to. As with any tool that reads files, review what your assistant
-does when working with data from sources you don't trust.
+assistant explicitly asks it to.
+
+We recommend limiting it to the folders you work in with `OCA_ALLOWED_DIRS`. Text inside a
+dataset or package could try to trick an assistant into reading or writing other files; with
+this setting the server refuses any path outside those folders, including paths that lead out
+through `..` or symbolic links. For example, in Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "oca-composer": {
+      "command": "npx",
+      "args": ["-y", "@agrifooddatacanada/oca-composer-mcp"],
+      "env": { "OCA_ALLOWED_DIRS": "/Users/me/data:/Users/me/schemas" }
+    }
+  }
+}
+```
+
+Separate folders with `:` on macOS and Linux, and `;` on Windows.
 
 ## Tools
 
@@ -111,8 +129,12 @@ Set these as environment variables, for example with an `"env"` entry in the cli
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `OCA_ALLOWED_DIRS` | not set (no restriction) | Folders the server may read from and write to (see [Files](#files)) |
 | `OCA_REPOSITORY_API_URL` | `https://api.adc.oca-repo.semanticengine.org` | The OCA bundle service used to build packages |
 | `OCA_BUNDLE_TIMEOUT_MS` | `30000` | How long to wait for the bundle service, in milliseconds |
+| `OCA_VALIDATION_TIMEOUT_MS` | `120000` | How long `validate_dataset` may run before it is stopped, in milliseconds. Protects against format rules that are extremely slow on some values |
+
+Invalid settings stop the server at startup, with a message in the client's MCP log.
 
 ## Limitations
 
@@ -120,6 +142,7 @@ Set these as environment variables, for example with an `"env"` entry in the cli
   supported yet; use OCA Composer for those.
 - Existing packages can be inspected and validated against, but not edited.
 - Datasets must be CSV or TSV. Save Excel sheets as CSV first.
+- Files can be up to 50 MB, and datasets up to 500,000 rows and 2,000 columns.
 
 ## Development
 
@@ -128,7 +151,7 @@ This package lives in the OCA Composer repository and bundles its shared logic
 
 ```
 npm install                                       # at the repository root
-npm test --workspace @oca-composer/mcp-server     # builds, then runs the tests
+npm test --workspace @agrifooddatacanada/oca-composer-mcp     # builds, then runs the tests
 ```
 
 Tests replay recorded bundle-service responses from `test/fixtures/recordings`. After changing

@@ -1,7 +1,7 @@
 // Checks the package as customers get it: packs it like `npm publish`, installs the tarball in
 // an empty project, audits what that installs, and drives the installed command over stdio.
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +38,11 @@ try {
   assert.deepEqual(draft.check.errors, []);
   const spec = await call("validate_schema_spec", { spec: draft.draft_spec });
   assert.equal(spec.valid, true);
+  const report = await call("validate_dataset", {
+    package_path: path.resolve("trial_package.json"),
+    dataset_csv: "bird_id,live_weight\\nAB123,150\\nnope,3999.5\\n"
+  });
+  assert.equal(report.error_count, 1, "validation runs in a worker loaded from the installed file");
   console.log("Installed server answered: " + tools.length + " tools");
 } finally {
   await client.close();
@@ -75,6 +80,10 @@ try {
   }
 
   await writeFile(path.join(consumer, "smoke.mjs"), smokeTest);
+  await copyFile(
+    path.join(packageDir, "test/fixtures/trial_package.json"),
+    path.join(consumer, "trial_package.json")
+  );
   execFileSync(process.execPath, ["smoke.mjs"], { cwd: consumer, stdio: "inherit" });
 } finally {
   await rm(tmp, { recursive: true, force: true });

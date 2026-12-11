@@ -3,7 +3,7 @@ import {
   descriptionToFormatCodeDate,
   descriptionToFormatCodeNumeric,
   descriptionToFormatCodeText,
-  matchRegex
+  compileRegex
 } from "@oca-composer/oca-core";
 import { ATTRIBUTE_NAME_PATTERN, checkSchemaSpec } from "./schemaSpec.js";
 
@@ -77,7 +77,16 @@ function attributeNames(headers) {
   });
 }
 
-const allMatch = (values, rule) => values.every((value) => matchRegex(rule, value));
+const compiledRules = new Map();
+function matchRule(rule, value) {
+  if (!compiledRules.has(rule)) compiledRules.set(rule, compileRegex(rule));
+  const regex = compiledRules.get(rule);
+  if (!regex) return true;
+  regex.lastIndex = 0;
+  return regex.test(value);
+}
+
+const allMatch = (values, rule) => values.every((value) => matchRule(rule, value));
 
 function inferType(candidates) {
   if (candidates.length === 0) {
@@ -100,7 +109,7 @@ function inferType(candidates) {
     if (candidates.every((value) => /^(19|20)\d{2}$/.test(value))) {
       notes.push("All values look like years; DateTime with the \"ISO: YYYY: year\" rule may fit better.");
     } else if (
-      candidates.every((value) => matchRegex(descriptionToFormatCodeDate["YYYYMMDD: year, month, day"], value))
+      allMatch(candidates, descriptionToFormatCodeDate["YYYYMMDD: year, month, day"])
     ) {
       notes.push("All values look like YYYYMMDD dates; consider DateTime.");
     }
@@ -121,7 +130,7 @@ function inferType(candidates) {
     );
     if (matching.length > 0) return { type: "DateTime", notes: [], dateRules: matching };
     const dateLike = candidates.filter((value) =>
-      DATE_RULES.some(([, rule]) => matchRegex(rule, value))
+      DATE_RULES.some(([, rule]) => matchRule(rule, value))
     );
     if (dateLike.length * 2 >= candidates.length) {
       return {
@@ -172,18 +181,28 @@ function sensitiveReason(header, format) {
   return null;
 }
 
+// Rules are tested on distinct values only: a rule passes every cell exactly when it passes
+// every distinct value.
 function analyzeColumn(header, name, values, { maxEntryCodes }) {
-  const nonEmpty = values.filter((value) => value.trim() !== "");
   const counts = new Map();
-  nonEmpty.forEach((value) => counts.set(value, (counts.get(value) || 0) + 1));
-  const missingTokens = [...counts.keys()].filter((value) =>
+  let nonEmptyCount = 0;
+  for (const value of values) {
+    if (value.trim() === "") continue;
+    nonEmptyCount += 1;
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  const nonEmpty = [...counts.keys()];
+  const missingTokens = nonEmpty.filter((value) =>
     MISSING_TOKENS.has(value.trim().toLowerCase())
   );
-  const candidates = nonEmpty.filter((value) => !missingTokens.includes(value));
+  const distinct = nonEmpty.filter((value) => !missingTokens.includes(value));
+  const candidateCount = distinct.reduce((sum, value) => sum + counts.get(value), 0);
   const padded = nonEmpty.some((value) => value !== value.trim());
   const multiline = nonEmpty.some((value) => /[\r\n\t]/.test(value));
 
-  const { type, notes, dateRules } = inferType(candidates.map((value) => value.trim()));
+  const { type, notes, dateRules } = inferType([
+    ...new Set(distinct.map((value) => value.trim()))
+  ]);
   const format = padded ? null : chooseFormat(type, nonEmpty, dateRules);
   if (padded) notes.push("Some values have leading or trailing spaces, so no format rule was set.");
   if (missingTokens.length > 0) {
@@ -203,14 +222,13 @@ function analyzeColumn(header, name, values, { maxEntryCodes }) {
     }
   }
 
-  const distinct = [...counts.keys()].filter((value) => !missingTokens.includes(value));
   const entryCodes =
     type === "Text" &&
     !format &&
     maxEntryCodes > 0 &&
     distinct.length > 0 &&
     distinct.length <= maxEntryCodes &&
-    candidates.length >= 2 * distinct.length &&
+    candidateCount >= 2 * distinct.length &&
     !padded &&
     !multiline
       ? distinct
@@ -222,14 +240,14 @@ function analyzeColumn(header, name, values, { maxEntryCodes }) {
       column: header,
       attribute: name,
       type,
-      required: nonEmpty.length > 0 && nonEmpty.length === values.length,
+      required: nonEmptyCount > 0 && nonEmptyCount === values.length,
       ...(reason ? { sensitive_reason: reason } : {}),
       ...(format ? { format: format.description } : {}),
       ...(format?.alternatives?.length ? { format_alternatives: format.alternatives } : {}),
       ...(entryCodes ? { entry_codes: entryCodes } : {}),
       ...(!entryCodes && distinct.length <= maxEntryCodes ? { distinct_values: distinct } : {}),
-      values: nonEmpty.length,
-      empty: values.length - nonEmpty.length,
+      values: nonEmptyCount,
+      empty: values.length - nonEmptyCount,
       ...(notes.length ? { notes } : {})
     },
     format,
