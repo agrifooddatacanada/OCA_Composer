@@ -7,6 +7,10 @@
   "parserOptions": {
     "ecmaVersion": 2022
   },
+  "settings": {
+    // oca-core is bundled into dist by build.mjs, so it is a devDependency, not a runtime one.
+    "import/core-modules": ["@oca-composer/oca-core"]
+  },
   "rules": {
     // Node's ESM loader requires explicit file extensions.
     "import/extensions": ["error", "ignorePackages"],

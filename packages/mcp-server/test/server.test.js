@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Papa from "papaparse";
-import * as XLSX from "xlsx";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -46,26 +45,36 @@ describe("server capabilities", () => {
   test("lists tools, resources and prompts", async () => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), [
+      "build_oca_package",
       "convert_linkml_to_oca",
+      "infer_schema_from_dataset",
       "inspect_oca_package",
       "search_format_rules",
       "search_ucum_units",
-      "validate_dataset"
+      "validate_dataset",
+      "validate_schema_spec"
     ]);
     const validate = tools.find((t) => t.name === "validate_dataset");
     assert.equal(validate.annotations.readOnlyHint, true);
     assert.ok(validate.inputSchema.properties.column_mapping);
 
+    const build = tools.find((t) => t.name === "build_oca_package");
+    assert.equal(build.annotations.openWorldHint, true);
+    const attributeSchema = build.inputSchema.properties.spec.properties.attributes.items;
+    assert.ok(attributeSchema.properties.type.enum.includes("Array[Text]"));
+    assert.equal(attributeSchema.additionalProperties, false);
+
     const { resources } = await client.listResources();
     assert.deepEqual(resources.map((r) => r.uri).sort(), [
       "oca://reference/format-rules",
+      "oca://reference/schema-spec",
       "oca://reference/validation-error-codes"
     ]);
 
     const { prompts } = await client.listPrompts();
     assert.deepEqual(
-      prompts.map((p) => p.name),
-      ["validate_and_explain"]
+      prompts.map((p) => p.name).sort(),
+      ["draft_schema_from_dataset", "validate_and_explain"]
     );
   });
 
@@ -195,38 +204,24 @@ describe("validate_dataset", () => {
     ]);
   });
 
-  test("reads Excel workbooks, preferring the Schema Conformant Data sheet", async () => {
-    const rows = Papa.parse(await readFile(TRIAL_DATA, "utf8"), {
-      skipEmptyLines: true
-    }).data;
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet([["ignored"]]),
-      "Notes"
-    );
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet(rows),
-      "Schema Conformant Data"
-    );
-    const xlsxPath = path.join(tmp, "trial.xlsx");
-    await writeFile(xlsxPath, XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
-
+  test("reads TSV files and asks for Excel files to be saved as CSV", async () => {
+    const tsvPath = path.join(tmp, "trial.tsv");
+    const rows = Papa.parse(await readFile(TRIAL_DATA, "utf8"), { skipEmptyLines: true }).data;
+    await writeFile(tsvPath, Papa.unparse(rows, { delimiter: "\t" }));
     const report = await call("validate_dataset", {
       package_path: TRIAL_PACKAGE,
-      dataset_path: xlsxPath
+      dataset_path: tsvPath
     });
-    assert.match(report.dataset, /Schema Conformant Data/);
     assert.equal(report.rows_checked, 4);
     assert.equal(report.error_count, 8);
 
-    const missingSheet = await call("validate_dataset", {
+    const xlsxPath = path.join(tmp, "trial.xlsx");
+    await writeFile(xlsxPath, "not really a workbook");
+    const excel = await call("validate_dataset", {
       package_path: TRIAL_PACKAGE,
-      dataset_path: xlsxPath,
-      sheet: "Nope"
+      dataset_path: xlsxPath
     });
-    assert.match(missingSheet.error, /Available sheets: Notes, Schema Conformant Data/);
+    assert.match(excel.error, /Excel files are not supported yet\. Save the sheet as CSV/);
   });
 
   test("returns readable errors for bad input", async () => {
@@ -351,7 +346,7 @@ describe("stdio binary", () => {
     await stdioClient.connect(transport);
     try {
       const { tools } = await stdioClient.listTools();
-      assert.equal(tools.length, 5);
+      assert.equal(tools.length, 8);
       const result = await stdioClient.callTool({
         name: "validate_dataset",
         arguments: { package_path: TRIAL_PACKAGE, dataset_path: TRIAL_DATA }
