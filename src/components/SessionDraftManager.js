@@ -1,4 +1,4 @@
-import React, { useCallback, useContext } from "react";
+import React, { useCallback, useContext, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMultiSchema } from "../schema/schemaContext";
 import { Context } from "../App";
@@ -42,6 +42,22 @@ export default function SessionDraftManager() {
     currentPage,
     onAutoSave: syncToContextHub
   });
+
+  // ContextHub's own "Done" button sends this right before it unmounts our iframe, so a
+  // save made just before closing isn't lost waiting on the debounce above (which dies
+  // with the iframe before its timer fires). Flushing here is a plain extra sync on the
+  // same channel, so an older ContextHub build that never sends this is unaffected.
+  useEffect(() => {
+    if (!contextHubTarget) return;
+    const handleRequestSave = (event) => {
+      if (event.source !== contextHubTarget) return;
+      const msg = event.data;
+      if (!msg || typeof msg !== "object" || msg.type !== "REQUEST_SAVE") return;
+      syncToContextHub();
+    };
+    window.addEventListener("message", handleRequestSave);
+    return () => window.removeEventListener("message", handleRequestSave);
+  }, [contextHubTarget, syncToContextHub]);
 
   return <DraftRestoreDialog />;
 }
