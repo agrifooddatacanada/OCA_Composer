@@ -31,9 +31,10 @@ import {
 } from "./lib/lookups.js";
 import { SCHEMA_SPEC_REFERENCE_MARKDOWN } from "./resources/schemaSpecReference.js";
 import { VALIDATION_ERROR_CODES_MARKDOWN } from "./resources/validationErrorCodes.js";
+import { version } from "../package.json";
 
 export const SERVER_NAME = "oca-composer";
-export const SERVER_VERSION = "0.1.0";
+export const SERVER_VERSION = version;
 
 function log(message) {
   process.stderr.write(`[oca-composer-mcp] ${message}\n`);

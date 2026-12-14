@@ -159,6 +159,20 @@ what a schema turns into, re-record with `OCA_RECORD_BUNDLES=1`. `OCA_LIVE_BUNDL
 also runs a test against the hosted service. `test/manual-test-prompts.md` has prompts for
 testing with a real assistant.
 
+### Releasing
+
+1. Bump `version` in this `package.json` and merge the change into `agreeable-mushroom`.
+2. Tag that commit and push the tag:
+
+   ```
+   git tag mcp-server-v0.1.1
+   git push origin mcp-server-v0.1.1
+   ```
+
+The [release workflow](../../.github/workflows/mcp-server-release.yml) checks the tag matches the
+version, runs the tests and the package check, and publishes to npm with provenance. It
+publishes through npm trusted publishing, so no npm token is stored in GitHub.
+
 ## License
 
 [EUPL-1.2](LICENSE)
