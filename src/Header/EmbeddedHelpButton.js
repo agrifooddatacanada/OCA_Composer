@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton, Popover, Box, Typography, Button, Tooltip } from "@mui/material";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
@@ -17,7 +17,18 @@ export default function EmbeddedHelpButton({ currentPage }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const selectedLanguage = getNormalizedUICode(getUICode());
   const primaryColor = usePrimaryColor();
-  const { toolTipText, helpLink } = getHeaderMeta(currentPage, t, selectedLanguage);
+  const { toolTipText, helpLink } = useMemo(
+    () => getHeaderMeta(currentPage, t, selectedLanguage),
+    [currentPage, t, selectedLanguage]
+  );
+
+  // This component stays mounted (at the same tree position) even on pages where it
+  // renders null below, so anchorEl would otherwise survive pointing at a DOM node that
+  // just unmounted — reopening the popover mis-anchored once a page with help content
+  // comes around again. Close it on every page change instead.
+  useEffect(() => {
+    setAnchorEl(null);
+  }, [currentPage]);
 
   if (!toolTipText && !helpLink) return null;
 
