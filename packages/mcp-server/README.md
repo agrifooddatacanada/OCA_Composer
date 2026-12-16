@@ -25,12 +25,16 @@ OCA Composer exports them.
 
 ### Claude Desktop
 
-1. Download `oca-composer-<version>.mcpb` from the
-   [latest release](https://github.com/agrifooddatacanada/OCA_Composer/releases/latest).
+1. Get the extension file, `oca-composer-<version>.mcpb`, from the OCA Composer team.
 2. Double-click it, or drag it onto Claude Desktop's Settings > Extensions page, and click
    Install.
-3. Choose the folders OCA Composer may use (see [Files](#files)). You can change them later in
-   Settings > Extensions > OCA Composer.
+3. Under **Allowed folders**, click to choose each folder OCA Composer may use (see
+   [Files](#files)). You can change them later in Settings > Extensions > OCA Composer.
+
+If the extension doesn't start and **Allowed folders** shows `${DOCUMENTS}` or `${DESKTOP}`
+instead of real folders, remove those entries and choose the folders again. Earlier builds of
+the extension suggested Documents and Desktop this way, and Claude Desktop saves the text
+literally instead of turning it into folder paths, which the server can't use.
 
 To run it from npm instead, open Settings > Developer > Edit Config and add:
 
@@ -96,9 +100,9 @@ We recommend limiting it to the folders you work in. Text inside a dataset or pa
 to trick an assistant into reading or writing other files; with allowed folders set, the server
 refuses any path outside them, including paths that lead out through `..` or symbolic links.
 
-The Claude Desktop extension always asks for allowed folders (Documents and Desktop by
-default). Otherwise, set `OCA_ALLOWED_DIRS`, or pass the folders as arguments after the
-package name. For example, in Claude Desktop's config file:
+The Claude Desktop extension always asks for allowed folders. Otherwise, set
+`OCA_ALLOWED_DIRS`, or pass the folders as arguments after the package name. For example, in
+Claude Desktop's config file:
 
 ```json
 {
