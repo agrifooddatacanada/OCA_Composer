@@ -362,7 +362,10 @@ const useOCAExport = () => {
   };
 
   // MAIN EXPORT FUNCTION
-  const exportData = async ({ download = true } = {}) => {
+  // onError, if given, is called synchronously with the failure message — callers that need
+  // the reason right away (e.g. to reply to a postMessage request) can't wait on the `error`
+  // state below, since setState here only reaches their closure on the next render.
+  const exportData = async ({ download = true, onError } = {}) => {
     try {
       setError("");
       let result;
@@ -375,7 +378,9 @@ const useOCAExport = () => {
       return result;
     } catch (error) {
       console.error("Export failed:", error);
-      setError(error.message || "Export failed");
+      const message = error.message || "Export failed";
+      setError(message);
+      onError?.(message);
       return false;
     }
   };
