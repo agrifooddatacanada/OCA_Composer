@@ -1,6 +1,7 @@
 name: MCP server release
 
-# Publishes @agrifooddatacanada/oca-composer-mcp to npm when a tag like mcp-server-v0.1.1 is pushed.
+# Publishes @agrifooddatacanada/oca-composer-mcp to npm when a tag like mcp-server-v0.1.1 is pushed,
+# and attaches the Claude Desktop extension (.mcpb) to a GitHub release for the tag.
 # npm trusts this workflow file (Trusted Publisher in the package settings on npmjs.com), so no
 # npm token is stored in GitHub, and npm attaches provenance linking the release to this run.
 
@@ -10,7 +11,7 @@ on:
       - "mcp-server-v*"
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 concurrency:
@@ -34,6 +35,7 @@ jobs:
           cache: npm
 
       - name: Check the tag matches the package version and is on agreeable-mushroom
+        id: version
         run: |
           version=$(node -p "require('./packages/mcp-server/package.json').version")
           if [ "$GITHUB_REF_NAME" != "mcp-server-v$version" ]; then
@@ -48,6 +50,7 @@ jobs:
             echo "::error::Version $version is already on npm. Bump the version in packages/mcp-server/package.json."
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: npm ci
@@ -58,5 +61,23 @@ jobs:
       - name: Check the published package
         run: npm run check:package --workspace @agrifooddatacanada/oca-composer-mcp
 
+      # Built before publishing so a broken extension stops the release.
+      - name: Build the Claude Desktop extension
+        run: npm run build:mcpb --workspace @agrifooddatacanada/oca-composer-mcp
+
       - name: Publish to npm
         run: npm publish --workspace @agrifooddatacanada/oca-composer-mcp
+
+      - name: Create the GitHub release with the extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "packages/mcp-server/dist/oca-composer-$VERSION.mcpb" \
+            --title "OCA Composer MCP server $VERSION" \
+            --notes "Claude Desktop: download **oca-composer-$VERSION.mcpb** and double-click it to install.
+
+          Claude Code, Cursor and other MCP clients: \`npx -y @agrifooddatacanada/oca-composer-mcp@$VERSION\` ([npm](https://www.npmjs.com/package/@agrifooddatacanada/oca-composer-mcp/v/$VERSION)).
+
+          Setup and settings: [README](https://github.com/agrifooddatacanada/OCA_Composer/tree/$GITHUB_REF_NAME/packages/mcp-server#readme)."

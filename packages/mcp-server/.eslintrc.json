@@ -16,5 +16,14 @@
     "import/extensions": ["error", "ignorePackages"],
     // eslint-plugin-import's resolver doesn't understand package "exports" maps (used by the MCP SDK).
     "import/no-unresolved": ["error", { "ignore": ["^@modelcontextprotocol/sdk/"] }]
-  }
+  },
+  "overrides": [
+    {
+      // Build and check scripts run in the repository, where devDependencies are installed.
+      "files": ["build.mjs", "scripts/**"],
+      "rules": {
+        "import/no-extraneous-dependencies": ["error", { "devDependencies": true }]
+      }
+    }
+  ]
 }

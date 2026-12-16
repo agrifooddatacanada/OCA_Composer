@@ -1,20 +1,7 @@
 import { build } from "esbuild";
-import { fileURLToPath } from "node:url";
+import { bundleOcaCore } from "./scripts/bundleOcaCore.mjs";
 
-// oca-core is plain ESM source with extensionless relative imports (written for webpack and
-// Jest), which Node cannot load directly. It is bundled into the server; every npm package
-// stays external and is resolved from node_modules at runtime.
-const ocaCoreEntry = fileURLToPath(new URL("../oca-core/src/index.js", import.meta.url));
-
-const bundleOcaCore = {
-  name: "bundle-oca-core",
-  setup(pluginBuild) {
-    pluginBuild.onResolve({ filter: /^@oca-composer\/oca-core$/ }, () => ({
-      path: ocaCoreEntry
-    }));
-  }
-};
-
+// Every npm package stays external and is resolved from node_modules at runtime.
 // lib modules are built as entry points too so tests can import them from dist.
 await build({
   entryPoints: ["src/index.js", "src/server.js", "src/lib/*.js"],

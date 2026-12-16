@@ -83,6 +83,20 @@ describe("readConfig", () => {
     ]);
   });
 
+  test("adds allowed folders passed as arguments, without duplicates", () => {
+    const data = path.join(tmp, "data");
+    const out = path.join(tmp, "out");
+    assert.deepEqual(readConfig({}, [data, " "]).allowedDirs, [data]);
+    assert.deepEqual(readConfig({ OCA_ALLOWED_DIRS: data }, [out, `${data}/`]).allowedDirs, [
+      data,
+      out
+    ]);
+    assert.equal(readConfig({}, []).allowedDirs, null);
+    assert.throws(() => readConfig({}, [path.join(tmp, "nope")]), {
+      message: /The Allowed folders setting lists ".*nope", which does not exist/
+    });
+  });
+
   test("rejects allowed folders that are relative, missing or files", () => {
     assert.throws(() => readConfig({ OCA_ALLOWED_DIRS: "data" }), {
       message: /must list absolute paths; "data" is not one/
