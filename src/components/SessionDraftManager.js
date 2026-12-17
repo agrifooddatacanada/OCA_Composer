@@ -26,12 +26,31 @@ export default function SessionDraftManager() {
 
   const syncToContextHub = useCallback(async () => {
     if (!contextHubTarget) return;
+    let failureMessage;
     try {
-      const pkg = await exportData({ download: false });
-      if (!pkg) return;
+      const pkg = await exportData({
+        download: false,
+        onError: (message) => {
+          failureMessage = message;
+        }
+      });
+      if (!pkg) {
+        // Most autosave ticks that hit this are silently ignored by ContextHub (it only
+        // acts on SAVE_FAILED while waiting out a flush-before-close), so this is safe to
+        // send on every failed tick, not just in response to REQUEST_SAVE.
+        contextHubTarget.postMessage(
+          { type: "SAVE_FAILED", message: failureMessage || "Could not save changes." },
+          "*"
+        );
+        return;
+      }
       contextHubTarget.postMessage({ type: "SCHEMA_SAVED", content: JSON.stringify(pkg) }, "*");
     } catch (err) {
       console.error("Auto-sync to ContextHub failed:", err);
+      contextHubTarget.postMessage(
+        { type: "SAVE_FAILED", message: err?.message || "Could not save changes." },
+        "*"
+      );
     }
   }, [contextHubTarget, exportData]);
 

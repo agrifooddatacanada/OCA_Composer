@@ -253,6 +253,7 @@ export const buildOcaDsl = (prepared) => {
   } = prepared;
 
   let buildText = "";
+  const blankTypeAttributes = [];
 
   // Add attributes (capture base)
   buildText += "# add attributes (capture base)\n";
@@ -264,6 +265,10 @@ export const buildOcaDsl = (prepared) => {
       let attributeType = Array.isArray(dataArray[1][index].Type)
         ? `Array[${dataArray[1][index].Type[0]}]`
         : dataArray[1][index].Type;
+
+      if (!attributeType || !String(attributeType).trim()) {
+        blankTypeAttributes.push(item);
+      }
 
       const isReferenceType =
         typeof attributeType === "string" &&
@@ -521,6 +526,16 @@ export const buildOcaDsl = (prepared) => {
   }
 
   const data = buildText;
+
+  if (blankTypeAttributes.length > 0) {
+    console.error(
+      "Export aborted: attribute(s) with no Type selected:",
+      blankTypeAttributes
+    );
+    throw new Error(
+      `Export aborted: the following attribute(s) have no Type selected: ${blankTypeAttributes.join(", ")}. Please select a Type for every attribute and try again.`
+    );
+  }
 
   if (/^ADD ATTRIBUTE\s*$/m.test(data)) {
     console.error(
