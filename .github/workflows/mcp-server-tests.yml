@@ -1,0 +1,47 @@
+name: MCP server tests
+
+on:
+  push:
+    branches: [agreeable-mushroom, feat/mcp-server]
+    paths:
+      - "packages/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/mcp-server-tests.yml"
+  pull_request:
+    paths:
+      - "packages/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/mcp-server-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Builds the bundle with esbuild, then drives it with a real MCP client
+      # (in-memory and over stdio).
+      - name: Test MCP server
+        run: npm test --workspace @agrifooddatacanada/oca-composer-mcp
+
+      # Packs the server like `npm publish`, installs it in an empty project, fails on high or
+      # critical vulnerabilities in what customers would install, and runs the installed command.
+      - name: Check the published package
+        run: npm run check:package --workspace @agrifooddatacanada/oca-composer-mcp
+
+      # Bundles the server with its dependencies, checks it over stdio and packs the .mcpb file.
+      - name: Build the Claude Desktop extension
+        run: npm run build:mcpb --workspace @agrifooddatacanada/oca-composer-mcp

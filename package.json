@@ -2,8 +2,12 @@
   "name": "uog-fe",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
   "dependencies": {
     "@babel/runtime": "^7.28.4",
+    "@oca-composer/oca-core": "0.1.0",
     "@emotion/react": "^11.10.6",
     "@emotion/styled": "^11.10.6",
     "@mui/icons-material": "^5.11.16",
@@ -27,7 +31,7 @@
     "js-yaml": "^4.1.0",
     "jszip": "^3.10.1",
     "luxon": "^3.6.1",
-    "oca_package": "^2.2.0",
+    "oca_package": "^2.3.0",
     "papaparse": "^5.4.1",
     "react": "^18.2.0",
     "react-beautiful-dnd": "^13.1.1",
@@ -86,6 +90,7 @@
     "@babel/core": "^7.24.7",
     "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
     "@babel/preset-env": "^7.24.7",
+    "@babel/preset-react": "^7.27.1",
     "@craco/craco": "^7.1.0",
     "@eslint/js": "^9.12.0",
     "babel-jest": "^29.7.0",
@@ -104,7 +109,20 @@
   },
   "jest": {
     "transform": {
-      "^.+\\.jsx?$": "babel-jest"
+      "^.+\\.jsx?$": [
+        "babel-jest",
+        {
+          "presets": [
+            "@babel/preset-env",
+            [
+              "@babel/preset-react",
+              {
+                "runtime": "automatic"
+              }
+            ]
+          ]
+        }
+      ]
     }
   }
 }
