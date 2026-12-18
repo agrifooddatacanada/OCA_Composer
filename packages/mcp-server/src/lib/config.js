@@ -39,37 +39,46 @@ function readMilliseconds(name, value, defaultValue) {
   return milliseconds;
 }
 
-/**
- * The real paths of the folders in OCA_ALLOWED_DIRS (separated like PATH: ":" on macOS and
- * Linux, ";" on Windows), or null when file access is not restricted.
- */
-function readAllowedDirs(value) {
-  const entries = (value ?? "")
-    .split(path.delimiter)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-  if (entries.length === 0) return null;
-
-  return entries.map((entry) => {
-    const expanded = entry.startsWith("~") ? path.join(homedir(), entry.slice(1)) : entry;
-    if (!path.isAbsolute(expanded)) {
-      throw new ConfigError(`OCA_ALLOWED_DIRS must list absolute paths; "${entry}" is not one.`);
-    }
-    let real;
-    try {
-      real = realpathSync.native(expanded);
-    } catch {
-      throw new ConfigError(`OCA_ALLOWED_DIRS lists "${entry}", which does not exist.`);
-    }
-    if (!statSync(real).isDirectory()) {
-      throw new ConfigError(`OCA_ALLOWED_DIRS lists "${entry}", which is not a folder.`);
-    }
-    return real;
-  });
+function readAllowedDir(entry, source) {
+  const expanded = entry.startsWith("~") ? path.join(homedir(), entry.slice(1)) : entry;
+  if (!path.isAbsolute(expanded)) {
+    throw new ConfigError(`${source} must list absolute paths; "${entry}" is not one.`);
+  }
+  let real;
+  try {
+    real = realpathSync.native(expanded);
+  } catch {
+    throw new ConfigError(`${source} lists "${entry}", which does not exist.`);
+  }
+  if (!statSync(real).isDirectory()) {
+    throw new ConfigError(`${source} lists "${entry}", which is not a folder.`);
+  }
+  return real;
 }
 
-/** Server settings from environment variables, set in the MCP client's server config. */
-export function readConfig(env = process.env) {
+/**
+ * The real paths of the folders in OCA_ALLOWED_DIRS (separated like PATH: ":" on macOS and
+ * Linux, ";" on Windows) and in the server's arguments, or null when file access is not
+ * restricted.
+ */
+function readAllowedDirs(value, args) {
+  const fromEnv = (value ?? "")
+    .split(path.delimiter)
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => readAllowedDir(entry, "OCA_ALLOWED_DIRS"));
+  const fromArgs = args
+    .filter((arg) => arg.trim() !== "")
+    .map((arg) => readAllowedDir(arg, "The Allowed folders setting"));
+  const dirs = [...new Set([...fromEnv, ...fromArgs])];
+  return dirs.length > 0 ? dirs : null;
+}
+
+/**
+ * Server settings from environment variables, set in the MCP client's server config. Any
+ * arguments are extra allowed folders (the Claude Desktop extension passes them this way).
+ */
+export function readConfig(env = process.env, args = []) {
   return {
     bundleServiceUrl: readBundleServiceUrl(env.OCA_REPOSITORY_API_URL),
     bundleTimeoutMs: readMilliseconds(
@@ -77,7 +86,7 @@ export function readConfig(env = process.env) {
       env.OCA_BUNDLE_TIMEOUT_MS,
       DEFAULT_BUNDLE_TIMEOUT_MS
     ),
-    allowedDirs: readAllowedDirs(env.OCA_ALLOWED_DIRS),
+    allowedDirs: readAllowedDirs(env.OCA_ALLOWED_DIRS, args),
     validationTimeoutMs: readMilliseconds(
       "OCA_VALIDATION_TIMEOUT_MS",
       env.OCA_VALIDATION_TIMEOUT_MS,

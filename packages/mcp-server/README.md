@@ -17,15 +17,26 @@ OCA Composer exports them.
 
 ## Requirements
 
-- Node.js 20 or later
 - An MCP client that runs local servers, such as Claude Desktop, Claude Code or Cursor. ChatGPT
   and the claude.ai website can't use local servers.
+- Node.js 20 or later, except with the Claude Desktop extension, which uses Claude's own.
 
 ## Setup
 
 ### Claude Desktop
 
-Open Settings > Developer > Edit Config and add:
+1. Get the extension file, `oca-composer-<version>.mcpb`, from the OCA Composer team.
+2. Double-click it, or drag it onto Claude Desktop's Settings > Extensions page, and click
+   Install.
+3. Under **Allowed folders**, click to choose each folder OCA Composer may use (see
+   [Files](#files)). You can change them later in Settings > Extensions > OCA Composer.
+
+If the extension doesn't start and **Allowed folders** shows `${DOCUMENTS}` or `${DESKTOP}`
+instead of real folders, remove those entries and choose the folders again. Earlier builds of
+the extension suggested Documents and Desktop this way, and Claude Desktop saves the text
+literally instead of turning it into folder paths, which the server can't use.
+
+To run it from npm instead, open Settings > Developer > Edit Config and add:
 
 ```json
 {
@@ -85,10 +96,13 @@ The server reads files at the paths the assistant passes to it, and writes JSON 
 packages, drafts, converted schemas) only where you ask. It never overwrites a file unless the
 assistant explicitly asks it to.
 
-We recommend limiting it to the folders you work in with `OCA_ALLOWED_DIRS`. Text inside a
-dataset or package could try to trick an assistant into reading or writing other files; with
-this setting the server refuses any path outside those folders, including paths that lead out
-through `..` or symbolic links. For example, in Claude Desktop:
+We recommend limiting it to the folders you work in. Text inside a dataset or package could try
+to trick an assistant into reading or writing other files; with allowed folders set, the server
+refuses any path outside them, including paths that lead out through `..` or symbolic links.
+
+The Claude Desktop extension always asks for allowed folders. Otherwise, set
+`OCA_ALLOWED_DIRS`, or pass the folders as arguments after the package name. For example, in
+Claude Desktop's config file:
 
 ```json
 {
@@ -158,6 +172,24 @@ Tests replay recorded bundle-service responses from `test/fixtures/recordings`. 
 what a schema turns into, re-record with `OCA_RECORD_BUNDLES=1`. `OCA_LIVE_BUNDLE_SERVICE=1`
 also runs a test against the hosted service. `test/manual-test-prompts.md` has prompts for
 testing with a real assistant.
+
+### Releasing
+
+1. Bump `version` in this `package.json` and merge the change into `agreeable-mushroom`.
+2. Tag that commit and push the tag:
+
+   ```
+   git tag mcp-server-v0.1.1
+   git push origin mcp-server-v0.1.1
+   ```
+
+The [release workflow](../../.github/workflows/mcp-server-release.yml) checks the tag matches the
+version, runs the tests and the package check, builds the Claude Desktop extension, publishes to
+npm with provenance, and creates a GitHub release with the extension attached. It publishes
+through npm trusted publishing, so no npm token is stored in GitHub.
+
+`npm run build:mcpb` builds the extension locally (`dist/oca-composer-<version>.mcpb`) from
+`mcpb/manifest.json`, filling in the version and tools.
 
 ## License
 

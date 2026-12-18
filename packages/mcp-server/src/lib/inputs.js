@@ -40,8 +40,9 @@ function checkAllowed(realPath, allowedDirs) {
   if (allowedDirs && !allowedDirs.some((dir) => isInside(realPath, dir))) {
     throw new InputError(
       `${realPath} is outside the folders this server may use (${allowedDirs.join(", ")}). ` +
-        "Use a file in one of those folders, or ask the user to add its folder to " +
-        "OCA_ALLOWED_DIRS in the server's settings."
+        "Use a file in one of those folders, or ask the user to add its folder to the " +
+        "server's allowed folders (OCA_ALLOWED_DIRS, or \"Allowed folders\" in the Claude " +
+        "Desktop extension's settings)."
     );
   }
   return realPath;

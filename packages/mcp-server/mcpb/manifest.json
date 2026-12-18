@@ -1,0 +1,46 @@
+{
+  "manifest_version": "0.3",
+  "name": "oca-composer",
+  "display_name": "OCA Composer",
+  "version": "0.0.0",
+  "description": "Create OCA schemas from your datasets and validate data against them, using OCA Composer's logic.",
+  "long_description": "Lets Claude work with [Overlays Capture Architecture (OCA)](https://oca.colossi.network/) schemas the way [OCA Composer](https://www.semanticengine.org/) does:\n\n- **Draft a schema from a CSV or TSV file**: column types, formats, entry codes and labels, in one or more languages.\n- **Build an OCA package** you can open in OCA Composer.\n- **Validate a dataset** against an OCA package and explain the errors.\n- **Inspect an OCA package**, convert a LinkML schema, and look up UCUM units and format rules.\n\nYour data stays on your computer. Only the schema is sent to the OCA bundle service when Claude builds a package, and Claude asks first. The server only reads and writes files in the folders you allow in the extension's settings.",
+  "author": {
+    "name": "Agri-food Data Canada",
+    "url": "https://agrifooddatacanada.ca"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/agrifooddatacanada/OCA_Composer"
+  },
+  "homepage": "https://github.com/agrifooddatacanada/OCA_Composer/tree/HEAD/packages/mcp-server#readme",
+  "documentation": "https://github.com/agrifooddatacanada/OCA_Composer/tree/HEAD/packages/mcp-server#readme",
+  "support": "https://github.com/agrifooddatacanada/OCA_Composer/issues",
+  "license": "EUPL-1.2",
+  "keywords": ["oca", "schema", "data validation", "metadata", "csv"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.mjs", "${user_config.allowed_directories}"]
+    }
+  },
+  "user_config": {
+    "allowed_directories": {
+      "type": "directory",
+      "title": "Allowed folders",
+      "description": "Folders OCA Composer may read datasets and schemas from and save files to.",
+      "multiple": true,
+      "required": true
+    }
+  },
+  "tools": [],
+  "prompts_generated": true,
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "node": ">=20.0.0"
+    }
+  }
+}

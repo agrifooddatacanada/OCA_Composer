@@ -11,16 +11,20 @@ console.debug = console.error;
 
 // Validation workers load this file too (see validateDatasetWithTimeout); only the main
 // thread runs the server.
+let config;
 if (isMainThread) {
-  let config;
   try {
-    config = readConfig();
+    config = readConfig(process.env, process.argv.slice(2));
   } catch (err) {
     if (!(err instanceof ConfigError)) throw err;
+    // Not process.exit(): stderr is a pipe, and on macOS pipe writes are asynchronous, so
+    // exiting immediately can lose the message.
     process.stderr.write(`[oca-composer-mcp] ${err.message}\n`);
-    process.exit(1);
+    process.exitCode = 1;
   }
+}
 
+if (config) {
   const server = createServer({ config });
   await server.connect(new StdioServerTransport());
   const files = config.allowedDirs

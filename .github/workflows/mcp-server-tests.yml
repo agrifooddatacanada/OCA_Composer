@@ -41,3 +41,7 @@ jobs:
       # critical vulnerabilities in what customers would install, and runs the installed command.
       - name: Check the published package
         run: npm run check:package --workspace @agrifooddatacanada/oca-composer-mcp
+
+      # Bundles the server with its dependencies, checks it over stdio and packs the .mcpb file.
+      - name: Build the Claude Desktop extension
+        run: npm run build:mcpb --workspace @agrifooddatacanada/oca-composer-mcp
